@@ -1,0 +1,7 @@
+deal_stage,stage_label,stage_order
+appointmentscheduled,Appointment scheduled,1
+qualifiedtobuy,Qualified to buy,2
+presentationscheduled,Presentation scheduled,3
+contractsent,Contract sent,4
+closedwon,Closed won,5
+closedlost,Closed lost,99

@@ -1,0 +1,7 @@
+creator_revenue:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: target/creator_revenue.duckdb
+      threads: 4

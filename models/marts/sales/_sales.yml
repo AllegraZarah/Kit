@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: creator_weekly_signals
+    description: >
+      One row per creator per week ending Sunday (plus the as-of date). Four
+      expansion signals; is_flagged is true at two or more. Thresholds are
+      placeholders until Sales and RevOps agree them: list growth of 20% or more
+      over 90 days, product revenue in the last 90 days above the 90 days before,
+      within 10% of the next plan tier, and three or more products sold in 90 days.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [creator_id, week_ending]
+
+  - name: sales_call_list
+    description: Creators flagged in the latest week who have no open deal. The list Sales could work this week, with the reasons in plain words.
+    columns:
+      - name: creator_id
+        tests: [unique, not_null]
+
+  - name: fct_deals
+    description: >
+      One row per HubSpot deal, current state. has_full_history is false for deals
+      created before the snapshot started; their earlier stages were never captured,
+      so they are left out of conversion and velocity figures.
+    columns:
+      - name: deal_id
+        tests: [unique, not_null]
+      - name: current_stage
+        tests:
+          - relationships:
+              arguments: {to: ref('deal_stages'), field: deal_stage}
+      - name: cycle_days
+        description: Days from deal created to close date. Null for open deals.
+        tests: [is_non_negative]
+
+  - name: fct_deal_stage_history
+    description: >
+      One row per deal per stage period, rebuilt from the daily snapshot. Owner or
+      amount changes inside a stage do not start a new period. days_in_stage is null
+      for closed stages.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [deal_id, stage_period]
+
+  - name: sales_pipeline_conversion
+    description: >
+      Stage-to-stage conversion for closed deals with full history, for all deals and
+      split by whether the creator was flagged when the deal was created. Use this to
+      test whether the flag predicts better deals before trusting it.
+
+  - name: sales_pipeline_summary
+    description: >
+      Win rate, average won deal size, average won cycle length and pipeline velocity
+      by segment. Pipeline velocity = open deals x win rate x average won deal size /
+      average won cycle days, in US dollars per day.

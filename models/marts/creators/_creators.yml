@@ -1,0 +1,99 @@
+version: 2
+
+models:
+  - name: dim_subscribers
+    description: >
+      One row per subscriber of one creator. Holds the source the subscriber joined
+      through (first source) and the source they most recently came back through
+      (last source), plus purchases and product clicks to the as-of date.
+      Use first_source_name for revenue attribution.
+    columns:
+      - name: subscriber_id
+        tests: [unique, not_null]
+      - name: creator_id
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_kit__creators'), field: creator_id}
+      - name: first_source_name
+        description: The form, landing page, import or partner the subscriber first joined through. Revenue is credited here.
+        tests: [not_null]
+      - name: last_source_name
+        description: The most recent sign-up entry. Differs from first_source_name when a subscriber joins again through another form.
+      - name: net_revenue_usd
+        description: Lifetime purchases by this subscriber, in US dollars, net of refunds.
+        tests: [is_non_negative]
+      - name: days_to_first_purchase
+        description: Days from sign-up to first purchase. Null if the subscriber has not bought.
+        tests: [is_non_negative]
+
+  - name: fct_purchases
+    description: One row per purchase, in US dollars, net of refunds. A refunded purchase keeps its row with net_amount_usd reduced.
+    columns:
+      - name: purchase_id
+        tests: [unique, not_null]
+      - name: subscriber_id
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_subscribers'), field: subscriber_id}
+      - name: net_amount_usd
+        description: Gross amount minus refunds. This is the revenue figure to use.
+        tests:
+          - is_non_negative
+          - sum_matches:
+              arguments:
+                compare_model: ref('int_purchases_net')
+                compare_column: net_amount_usd
+
+  - name: creator_revenue_by_source
+    description: >
+      One row per creator, sign-up source and reporting window (all_time,
+      last_30_days, last_90_days, last_365_days). Answers "which sources bring
+      readers who pay?". Revenue per subscriber is net revenue earned in the window
+      divided by subscribers from that source who were on the list at any point in
+      the window. Do not sum revenue_per_subscriber_usd across rows; recompute from
+      net_revenue_usd and subscribers_in_window.
+    columns:
+      - name: window_name
+        tests:
+          - accepted_values:
+              arguments: {values: [all_time, last_30_days, last_90_days, last_365_days]}
+      - name: revenue_per_subscriber_usd
+        tests: [is_non_negative]
+      - name: buyer_rate
+        description: Share of subscribers from this source who bought in the window, from 0 to 1.
+
+  - name: creator_network_partner_revenue
+    description: >
+      One row per creator and Creator Network partner who sent them subscribers.
+      rank_by_revenue against rank_by_sign_ups shows partners whose readers buy
+      more or less than their sign-up count suggests.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [creator_id, partner_creator_id]
+
+  - name: creator_network_revenue_by_partner_type
+    description: >
+      One row per Creator Network partner type (the partner's niche), across all
+      creators. Revenue per subscriber shows which kinds of partner send readers who buy.
+    columns:
+      - name: partner_niche
+        tests: [not_null, unique]
+      - name: revenue_per_subscriber_usd
+        tests: [is_non_negative]
+
+  - name: creator_followup_list
+    description: >
+      Engaged readers who have not bought: active, never purchased, and clicked a
+      product page in the last 365 days. One row per subscriber with the product
+      they clicked most and a suggested next step. Priority 1 is the strongest
+      intent (two or more clicks on the same product in the last 30 days).
+    columns:
+      - name: subscriber_id
+        tests: [unique, not_null]
+      - name: priority
+        tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4], quote: false}

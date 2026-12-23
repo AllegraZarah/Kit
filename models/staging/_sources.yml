@@ -1,0 +1,37 @@
+version: 2
+
+sources:
+  - name: kit
+    description: >
+      Made-up sample data shaped like a creator platform's product database.
+      Loaded from CSV files in data/raw. Nothing here is Kit's data.
+    meta:
+      external_location: "data/raw/{name}.csv"
+    tables:
+      - name: creators
+      - name: products
+      - name: subscribers
+      - name: subscriber_form_entries
+        description: One row each time a subscriber signs up through a form, landing page, import or partner recommendation. A subscriber can have more than one entry.
+      - name: email_clicks
+      - name: purchases
+      - name: refunds
+
+  - name: hubspot
+    description: Made-up sample data shaped like HubSpot CRM objects.
+    meta:
+      external_location: "data/raw/{name}.csv"
+    tables:
+      - name: owners
+        meta:
+          external_location: "data/raw/hubspot_owners.csv"
+      - name: companies
+        meta:
+          external_location: "data/raw/hubspot_companies.csv"
+      - name: deals_daily_extract
+        description: >
+          A full copy of the deals object, landed once a day. HubSpot overwrites a
+          deal's stage and owner, so each day's copy only shows the current state.
+          The snapshot keeps the history.
+        meta:
+          external_location: "data/raw/hubspot_deals_daily_extract.csv"

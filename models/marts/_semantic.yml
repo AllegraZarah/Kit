@@ -1,0 +1,150 @@
+version: 2
+
+# Metric definitions for people and AI tools. Kit's semantic layer is Omni;
+# these are written as dbt semantic models so they run here. The descriptions
+# are the part that carries over: an AI tool should be able to answer
+# "What is revenue per subscriber by source for creator 1?" from them alone.
+
+models:
+  - name: metricflow_time_spine
+    description: One row per day, used by the semantic layer for time grouping.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+
+semantic_models:
+  - name: purchases
+    description: Purchases by subscribers from creators' products, net of refunds, in US dollars.
+    model: ref('fct_purchases')
+    defaults:
+      agg_time_dimension: purchased_on
+    entities:
+      - name: purchase
+        type: primary
+        expr: purchase_id
+      - name: subscriber
+        type: foreign
+        expr: subscriber_id
+    dimensions:
+      - name: purchased_on
+        type: time
+        type_params: {time_granularity: day}
+      - name: product_type
+        type: categorical
+    measures:
+      - name: net_revenue_usd
+        description: Sum of purchase amounts minus refunds, in US dollars.
+        agg: sum
+        expr: net_amount_usd
+      - name: buyers
+        description: Distinct subscribers who made at least one purchase.
+        agg: count_distinct
+        expr: subscriber_id
+
+  - name: subscribers
+    description: Subscribers of a creator, with the source they joined through.
+    model: ref('dim_subscribers')
+    defaults:
+      agg_time_dimension: subscribed_on
+    entities:
+      - name: subscriber
+        type: primary
+        expr: subscriber_id
+    dimensions:
+      - name: subscribed_on
+        type: time
+        type_params: {time_granularity: day}
+        expr: cast(subscribed_at as date)
+      - name: creator_id
+        type: categorical
+      - name: first_source_name
+        description: The form, landing page, import or partner the subscriber first joined through.
+        type: categorical
+      - name: is_active
+        type: categorical
+    measures:
+      - name: subscriber_count
+        description: Number of subscribers, active or not.
+        agg: count
+        expr: subscriber_id
+
+  - name: deals
+    description: HubSpot sales deals, one row per deal, current state.
+    model: ref('fct_deals')
+    defaults:
+      agg_time_dimension: created_on
+    entities:
+      - name: deal
+        type: primary
+        expr: deal_id
+    dimensions:
+      - name: created_on
+        type: time
+        type_params: {time_granularity: day}
+        expr: cast(created_at as date)
+      - name: was_flagged_at_creation
+        type: categorical
+      - name: deal_source
+        type: categorical
+      - name: has_full_history
+        type: categorical
+    measures:
+      - name: closed_deals
+        agg: sum
+        expr: case when is_closed then 1 else 0 end
+      - name: won_deals
+        agg: sum
+        expr: case when is_won then 1 else 0 end
+
+metrics:
+  - name: net_revenue
+    label: Net revenue (USD)
+    description: Revenue from creators' product sales after refunds, in US dollars. Use this, not gross.
+    type: simple
+    type_params:
+      measure: net_revenue_usd
+
+  - name: subscribers
+    label: Subscribers
+    description: Count of subscribers. Group by subscriber__first_source_name to see where they came from.
+    type: simple
+    type_params:
+      measure: subscriber_count
+
+  - name: revenue_per_subscriber
+    label: Revenue per subscriber (USD)
+    description: >
+      Net revenue divided by subscribers, grouped by the source subscribers joined
+      through. All-time only in this form; for windowed figures use the
+      creator_revenue_by_source model, which counts subscribers on the list during
+      the window.
+    type: ratio
+    type_params:
+      numerator: net_revenue
+      denominator: subscribers
+
+  - name: win_rate
+    label: Win rate
+    description: >
+      Won deals divided by closed deals (won plus lost). Open deals are excluded.
+      Filter has_full_history = true when comparing stage behaviour.
+    type: ratio
+    type_params:
+      numerator:
+        name: won_deals_metric
+      denominator:
+        name: closed_deals_metric
+
+  - name: won_deals_metric
+    label: Won deals
+    type: simple
+    type_params:
+      measure: won_deals
+
+  - name: closed_deals_metric
+    label: Closed deals
+    type: simple
+    type_params:
+      measure: closed_deals
